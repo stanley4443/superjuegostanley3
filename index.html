@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Space Defender PRO</title>
+
+<style>
+body {
+    margin:0;
+    overflow:hidden;
+    background:black;
+    font-family:Arial;
+}
+
+canvas {
+    display:block;
+    margin:auto;
+    background:#000;
+}
+
+/* pantallas */
+.screen {
+    position:absolute;
+    width:100%;
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background:rgba(0,0,0,0.85);
+    color:white;
+}
+
+button {
+    padding:15px 30px;
+    font-size:18px;
+    border:none;
+    background:#00ffff;
+    cursor:pointer;
+    border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- 🏠 MENÚ -->
+<div id="menu" class="screen">
+    <h1>🚀 SPACE DEFENDER PRO</h1>
+    <button onclick="startGame()">JUGAR</button>
+</div>
+
+<!-- 💀 GAME OVER -->
+<div id="gameover" class="screen" style="display:none">
+    <h1>💀 GAME OVER</h1>
+    <button onclick="location.reload()">REINTENTAR</button>
+</div>
+
+<canvas id="game" width="900" height="450"></canvas>
+
+<script>
+const c = document.getElementById("game");
+const ctx = c.getContext("2d");
+
+let started = false;
+let score = 0;
+let lives = 3;
+let cooldown = 0;
+
+// 🚀 jugador
+let player = {
+    x:450,
+    y:380,
+    w:40,
+    h:40,
+    speed:6
+};
+
+// 🔫 balas
+let bullets = [];
+
+// 👾 enemigos
+let enemies = [];
+
+// 💥 partículas
+let particles = [];
+
+// controles
+let keys = {};
+
+document.addEventListener("keydown",e=>{
+    keys[e.key]=true;
+
+    if(e.key===" " && cooldown<=0 && started){
+        bullets.push({x:player.x+18,y:player.y});
+        cooldown = 15;
+    }
+});
+
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+// ▶️ iniciar
+function startGame(){
+    document.getElementById("menu").style.display="none";
+    started=true;
+
+    for(let i=0;i<6;i++){
+        spawnEnemy();
+    }
+
+    loop();
+}
+
+// 👾 crear enemigo
+function spawnEnemy(){
+    enemies.push({
+        x:Math.random()*850,
+        y:Math.random()*-400,
+        w:30,
+        h:30,
+        speed:1+Math.random()*2
+    });
+}
+
+// 💀 game over
+function gameOver(){
+    started=false;
+    document.getElementById("gameover").style.display="flex";
+}
+
+// 💥 explosión
+function explode(x,y){
+    for(let i=0;i<8;i++){
+        particles.push({
+            x:x,
+            y:y,
+            dx:(Math.random()-0.5)*4,
+            dy:(Math.random()-0.5)*4,
+            life:20
+        });
+    }
+}
+
+// 🎮 update
+function update(){
+
+    // movimiento
+    if(keys["ArrowRight"]) player.x += player.speed;
+    if(keys["ArrowLeft"]) player.x -= player.speed;
+
+    player.x = Math.max(0,Math.min(860,player.x));
+
+    // cooldown
+    if(cooldown>0) cooldown--;
+
+    // balas
+    bullets.forEach(b=>b.y-=8);
+
+    // enemigos
+    enemies.forEach((e,ei)=>{
+
+        e.y += e.speed;
+
+        if(e.y > 450){
+            e.y = -50;
+            e.x = Math.random()*850;
+        }
+
+        // choque nave
+        if(hit(player,e)){
+            lives--;
+            explode(e.x,e.y);
+            e.y = -100;
+
+            if(lives<=0) gameOver();
+        }
+
+        // bala hit
+        bullets.forEach((b,bi)=>{
+            if(b &&
+               b.x < e.x+e.w &&
+               b.x+5 > e.x &&
+               b.y < e.y+e.h &&
+               b.y+10 > e.y){
+
+                explode(e.x,e.y);
+                enemies.splice(ei,1);
+                bullets.splice(bi,1);
+                score += 10;
+
+                spawnEnemy();
+            }
+        });
+    });
+
+    // partículas
+    particles.forEach(p=>{
+        p.x += p.dx;
+        p.y += p.dy;
+        p.life--;
+    });
+
+    particles = particles.filter(p=>p.life>0);
+
+    bullets = bullets.filter(b=>b.y>0);
+}
+
+// colisión
+function hit(a,b){
+    return a.x < b.x+b.w &&
+           a.x+a.w > b.x &&
+           a.y < b.y+b.h &&
+           a.y+a.h > b.y;
+}
+
+// 🎨 draw
+function draw(){
+
+    ctx.clearRect(0,0,900,450);
+
+    // estrellas
+    ctx.fillStyle="white";
+    for(let i=0;i<40;i++){
+        ctx.fillRect(Math.random()*900,Math.random()*450,2,2);
+    }
+
+    // nave
+    ctx.fillStyle="cyan";
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+
+    // balas
+    ctx.fillStyle="yellow";
+    bullets.forEach(b=>{
+        ctx.fillRect(b.x,b.y,4,10);
+    });
+
+    // enemigos
+    ctx.fillStyle="red";
+    enemies.forEach(e=>{
+        ctx.fillRect(e.x,e.y,e.w,e.h);
+    });
+
+    // partículas
+    ctx.fillStyle="orange";
+    particles.forEach(p=>{
+        ctx.fillRect(p.x,p.y,3,3);
+    });
+
+    // UI
+    ctx.fillStyle="white";
+    ctx.fillText("Score: "+score,20,20);
+    ctx.fillText("Lives: "+lives,20,40);
+}
+
+// loop
+function loop(){
+    if(!started) return;
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
